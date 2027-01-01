@@ -3,32 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ブロックでホームページ作成</title>
+<title>ブロックでホームページ作成 v2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;background:#eef0f4;color:#222}
-.app{display:grid;grid-template-columns:minmax(320px,440px) 1fr;height:100vh;height:100dvh}
-.editor{overflow:auto;padding:16px}
+.app{display:grid;grid-template-columns:minmax(330px,460px) 1fr;height:100vh;height:100dvh}
+.editor{overflow:auto;padding:0 14px 40px}
 .preview{display:flex;flex-direction:column;border-left:1px solid #ccd;min-height:0}
-.preview p{margin:0;padding:8px 12px;font-size:13px;background:#dde1e9}
+.preview p{margin:0;padding:8px 12px;font-size:12px;background:#dde1e9}
 iframe{flex:1;width:100%;border:0;background:#fff}
-h1{font-size:18px;margin:0 0 12px}
-.panel,.card{background:#fff;border:1px solid #d5d9e2;border-radius:10px;padding:12px;margin-bottom:12px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.card-head{display:flex;gap:4px;align-items:center;margin-bottom:8px}
+.toolbar{position:sticky;top:0;z-index:2;background:#eef0f4;padding:10px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.panel,.card{background:#fff;border:1px solid #d5d9e2;border-radius:10px;padding:10px;margin-bottom:10px}
+.card.dragging{opacity:.4}
+.card.before{box-shadow:0 -5px 0 #2457d6}
+.card.after{box-shadow:0 5px 0 #2457d6}
+.card-head{display:flex;gap:4px;align-items:center}
 .card-head strong{flex:1;font-size:14px}
-button{cursor:pointer;border:1px solid #bbc2d0;background:#f7f8fa;color:#222;border-radius:6px;padding:7px 11px;font:inherit;font-size:13px}
+.handle{cursor:grab;padding:4px 6px;user-select:none;color:#667;font-size:18px}
+button{cursor:pointer;border:1px solid #bbc2d0;background:#f7f8fa;color:#222;border-radius:6px;padding:6px 10px;font:inherit;font-size:13px}
 button:hover{background:#e9ecf2}
 button:disabled{opacity:.35;cursor:default}
 button.primary{background:#2457d6;border-color:#2457d6;color:#fff;font-weight:700}
 label{display:block;font-size:12px;color:#556;margin-top:6px}
-input[type=text],textarea,select{display:block;width:100%;margin-top:2px;padding:8px;border:1px solid #bbc2d0;border-radius:6px;font:inherit;font-size:14px;background:#fff;color:#222}
-textarea{min-height:90px;resize:vertical}
-input[type=color]{width:44px;height:30px;padding:0;border:1px solid #bbc2d0;vertical-align:middle}
-.row label{margin:0}
-#status{font-size:12px;color:#176b35;min-height:1.4em;margin:6px 0 0}
+input[type=text],textarea,select{display:block;width:100%;margin-top:2px;padding:7px;border:1px solid #bbc2d0;border-radius:6px;font:inherit;font-size:14px;background:#fff;color:#222}
+textarea{min-height:76px;resize:vertical}
+input[type=range]{display:block;width:100%}
+input[type=color]{width:44px;height:28px;padding:0;border:1px solid #bbc2d0;vertical-align:middle;margin-left:6px}
+summary{cursor:pointer;font-size:13px;font-weight:700;margin-top:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+#status{font-size:12px;color:#176b35;min-height:1.3em;margin:4px 0 0}
 @media(max-width:800px){
   .app{display:block;height:auto}
+  .editor{overflow:visible}
   .preview{height:80vh;border-left:0}
 }
 </style>
@@ -36,10 +43,10 @@ input[type=color]{width:44px;height:30px;padding:0;border:1px solid #bbc2d0;vert
 <body>
 <div class="app">
   <div class="editor">
-    <h1>🧱 ブロックでホームページ作成</h1>
-
-    <div class="panel">
+    <div class="toolbar">
       <div class="row">
+        <button id="undo" title="Ctrl+Z">↶ 戻す</button>
+        <button id="redo" title="Ctrl+Y">↷ やり直し</button>
         <button class="primary" id="download">HTMLをダウンロード</button>
         <button id="copy">GitHubに貼る用にコピー</button>
         <button id="reset">サンプルに戻す</button>
@@ -48,26 +55,23 @@ input[type=color]{width:44px;height:30px;padding:0;border:1px solid #bbc2d0;vert
     </div>
 
     <div class="panel">
-      <label>ページのタイトル（ブラウザのタブに表示）
-        <input type="text" id="pageTitle">
-      </label>
-      <div class="row" style="margin-top:10px">
-        <label>背景色 <input type="color" id="bg"></label>
-        <label>文字色 <input type="color" id="fg"></label>
-        <label>アクセント色 <input type="color" id="accent"></label>
-      </div>
+      <div class="row"><b style="font-size:13px">テンプレート</b><span class="row" id="templates"></span></div>
+      <details>
+        <summary>ページ全体の設定</summary>
+        <div id="pageFields"></div>
+      </details>
     </div>
 
     <div class="panel">
-      <strong style="font-size:14px">ブロックを追加（一番下に入ります）</strong>
-      <div class="row" id="addButtons" style="margin-top:8px"></div>
+      <b style="font-size:13px">ブロックを追加（一番下に入ります）</b>
+      <div class="row" id="addButtons" style="margin-top:6px"></div>
     </div>
 
     <div id="blocks"></div>
   </div>
 
   <div class="preview">
-    <p>プレビュー（動画はサムネイル表示。公開ページでは再生できる埋め込みになります）</p>
+    <p>プレビュー（動画はサムネイル表示。公開ページでは埋め込みになります）</p>
     <iframe id="preview" title="プレビュー"></iframe>
   </div>
 </div>
@@ -75,128 +79,210 @@ input[type=color]{width:44px;height:30px;padding:0;border:1px solid #bbc2d0;vert
 <script>
 "use strict";
 
-const STORAGE_KEY = "blockPageEditor.v1";
+const STORAGE_KEY = "blockPageEditor.v2";
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 10);
 
-// ブロックの種類: 名前、入力欄、追加時の初期値
-const TYPES = {
-  heading: { name: "見出し", fields: [["text", "見出しの文字"], ["size", "大きさ", "select"]], init: { text: "新しい見出し", size: "h2" } },
-  text:    { name: "文章", fields: [["text", "本文（改行もそのまま反映）", "textarea"]], init: { text: "ここに文章を入力します。" } },
-  image:   { name: "画像", fields: [["url", "画像のURL"], ["alt", "画像の説明"]], init: { url: "", alt: "" } },
-  button:  { name: "ボタン", fields: [["label", "ボタンの文字"], ["url", "リンク先URL"]], init: { label: "ボタン", url: "" } },
-  link:    { name: "リンク", fields: [["label", "リンクの文字"], ["url", "リンク先URL"]], init: { label: "リンク", url: "" } },
-  video:   { name: "動画", fields: [["url", "YouTubeの動画URL"]], init: { url: "" } },
-  divider: { name: "区切り線", fields: [], init: {} }
+// ---------- 定義 ----------
+const FONTS = {
+  gothic:  ["ゴシック", '"Hiragino Sans","Yu Gothic UI",Meiryo,"Noto Sans JP",sans-serif'],
+  mincho:  ["明朝", '"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif'],
+  maru:    ["丸ゴシック風", '"Hiragino Maru Gothic ProN","BIZ UDPGothic","M PLUS Rounded 1c",Meiryo,sans-serif'],
+  kyokasho:["教科書体風", '"YuKyokasho","UD Digi Kyokasho NK-R","UD デジタル 教科書体 NK-R",serif'],
+  mono:    ["等幅（レトロ風）", '"MS Gothic","Osaka-Mono",monospace']
 };
 
+const TEMPLATES = {
+  simple: ["シンプル", { font:"gothic", bgType:"color", bg:"#ffffff", fg:"#222222", accent:"#2457d6", width:720 }],
+  pop:    ["ポップ", { font:"maru", bgType:"gradient", bg:"#fff1a8", bg2:"#ffc2e2", angle:160, fg:"#3a2352", accent:"#d81b6a", width:760 }],
+  dark:   ["ダーク", { font:"gothic", bgType:"color", bg:"#101426", fg:"#f2f4ff", accent:"#ffb627", width:720 }]
+};
+
+const SNS = [["youtube","YouTube"],["x","X"],["niconico","ニコニコ"],["twitch","Twitch"],["instagram","Instagram"],["tiktok","TikTok"]];
+
+// fields: [キー, ラベル, 入力の種類, 選択肢]
+const TYPES = {
+  heading: { name:"見出し", init:{ text:"新しい見出し", level:"h2" }, fields:[
+    ["text","見出しの文字"], ["level","見出しの階層","select",[["h1","大"],["h2","中"],["h3","小"]]] ] },
+  text: { name:"文章", init:{ text:"ここに文章を入力します。" }, fields:[["text","本文","textarea"]] },
+  image: { name:"画像", init:{ url:"", alt:"", w:100 }, fields:[
+    ["url","画像のURL"], ["alt","画像の説明"], ["w","画像の幅（%）","range",[20,100,5]] ] },
+  button: { name:"ボタン", init:{ label:"ボタン", url:"" }, fields:[["label","ボタンの文字"],["url","リンク先URL"]] },
+  link: { name:"リンク", init:{ label:"リンク", url:"" }, fields:[["label","リンクの文字"],["url","リンク先URL"]] },
+  video: { name:"動画", init:{ url:"" }, fields:[["url","YouTubeの動画URL"]] },
+  divider: { name:"区切り線", init:{ line:"solid" }, fields:[
+    ["line","線の種類","select",[["solid","実線"],["dashed","破線"],["dotted","点線"],["double","二重線"]]] ] },
+  card: { name:"カード", init:{ title:"カードの見出し", text:"カードの本文", img:"", label:"", url:"" }, fields:[
+    ["title","見出し"], ["text","本文","textarea"], ["img","画像URL（任意）"], ["label","ボタンの文字（任意）"], ["url","ボタンのリンク先（任意）"] ] },
+  columns: { name:"2カラム", init:{ t1:"左の見出し", x1:"左の本文", i1:"", t2:"右の見出し", x2:"右の本文", i2:"" }, fields:[
+    ["t1","左：見出し"], ["x1","左：本文","textarea"], ["i1","左：画像URL（任意）"],
+    ["t2","右：見出し"], ["x2","右：本文","textarea"], ["i2","右：画像URL（任意）"] ] },
+  list: { name:"リスト", init:{ items:"項目1\n項目2\n項目3", kind:"ul" }, fields:[
+    ["items","項目（1行に1つ）","textarea"], ["kind","形式","select",[["ul","箇条書き"],["ol","番号付き"]]] ] },
+  quote: { name:"引用", init:{ text:"引用する文章", cite:"" }, fields:[["text","引用文","textarea"],["cite","出典（任意）"]] },
+  spacer: { name:"余白", init:{ h:40 }, fields:[["h","高さ（px）","range",[8,200,8]]] },
+  media: { name:"画像＋文章", init:{ url:"", alt:"", title:"見出し", text:"画像の横に表示する文章", side:"left" }, fields:[
+    ["url","画像のURL"], ["alt","画像の説明"], ["title","見出し"], ["text","本文","textarea"],
+    ["side","画像の位置","select",[["left","左"],["right","右"]]] ] },
+  sns: { name:"SNSリンク集", init:Object.fromEntries(SNS.map(([k]) => [k, ""])),
+    fields:SNS.map(([k, n]) => [k, n + " のURL"]) }
+};
+
+const STYLE_FIELDS = [
+  ["align","文字の配置","select",[["","標準"],["left","左"],["center","中央"],["right","右"]]],
+  ["size","文字サイズ","select",[["","標準"],["13","小"],["20","大"],["26","特大"],["34","超特大"]]],
+  ["pad","内側の余白","select",[["","標準"],["0","なし"],["8","小"],["20","中"],["40","大"]]],
+  ["radius","角丸","select",[["","標準"],["0","なし"],["8","小"],["18","中"],["36","大"]]],
+  ["color","文字色を指定","optcolor"],
+  ["bg","背景色を指定","optcolor"]
+];
+
+// ---------- 状態 ----------
+function newBlock(type, data = {}, style = {}) {
+  return { id:uid(), type, data:{ ...TYPES[type].init, ...data },
+    style:{ align:"", size:"", pad:"", radius:"", color:"", bg:"", ...style } };
+}
+
 function sample() {
-  const blocks = [
-    ["heading", { text: "かざせのホームページ", size: "h1" }],
-    ["text", { text: "ゆっくり実況者「かざせ」の紹介ページです。\nゲーム実況動画をのんびり投稿しています。" }],
-    ["divider", {}],
-    ["heading", { text: "プロフィール", size: "h2" }],
-    ["text", { text: "名前：かざせ\n活動内容：ゆっくり実況\n好きなゲーム：（ここに入力）\n投稿ペース：（ここに入力）" }],
-    ["heading", { text: "おすすめ動画", size: "h2" }],
-    ["video", { url: "" }],
-    ["divider", {}],
-    ["button", { label: "チャンネルを見る", url: "" }],
-    ["link", { label: "X（旧Twitter）はこちら", url: "" }]
-  ];
+  const center = { align:"center" };
   return {
-    title: "かざせ｜ゆっくり実況者",
-    bg: "#101426",
-    fg: "#f2f4ff",
-    accent: "#ffb627",
-    blocks: blocks.map(([type, data]) => ({ type, ...data }))
+    title:"かざせ｜ゆっくり実況者",
+    page:{ bg2:"#3b2a6b", angle:160, bgImage:"", dim:50, ...TEMPLATES.dark[1] },
+    blocks:[
+      newBlock("heading", { text:"かざせのホームページ", level:"h1" }, center),
+      newBlock("text", { text:"ゆっくり実況者「かざせ」の紹介ページです。\nゲーム実況動画をのんびり投稿しています。" }, center),
+      newBlock("divider"),
+      newBlock("heading", { text:"プロフィール" }),
+      newBlock("list", { items:"名前：かざせ\n活動内容：ゆっくり実況\n好きなゲーム：（ここに入力）\n投稿ペース：（ここに入力）" }),
+      newBlock("card", { title:"このチャンネルについて", text:"初めての方もお気軽にどうぞ。" }),
+      newBlock("heading", { text:"おすすめ動画" }),
+      newBlock("video"),
+      newBlock("button", { label:"チャンネルを見る" }, center),
+      newBlock("link", { label:"お知らせはこちら" }, center),
+      newBlock("sns", {}, center)
+    ]
   };
 }
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && Array.isArray(saved.blocks) && saved.blocks.every(b => TYPES[b.type])) return saved;
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s && s.page && Array.isArray(s.blocks) && s.blocks.every(b => TYPES[b.type] && b.data && b.style)) return s;
   } catch (e) {}
   return sample();
 }
 
 let state = load();
-let timer;
-const $ = id => document.getElementById(id);
+let current = JSON.stringify(state);
+let past = [], future = [];
+let previewTimer, historyTimer, dragFrom = null;
+const openStyles = new Set();
+
+function showStatus(msg) { $("status").textContent = msg; }
 
 // ---------- HTML生成 ----------
-function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
 // http / https / mailto / 相対パスだけを許可
-function safeUrl(value) {
-  const url = String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
-  if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?|mailto):/i.test(url)) return "";
-  return url;
+function safeUrl(v) {
+  const url = String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?|mailto):/i.test(url) ? "" : url;
 }
 
-function youtubeId(value) {
-  let text = String(value ?? "").trim();
-  if (!text) return "";
-  if (!/^https?:\/\//i.test(text)) text = "https://" + text;
+const cssUrl = v => safeUrl(v).replace(/[\x20"'()\\<>]/g, c => "%" + c.charCodeAt(0).toString(16).padStart(2, "0"));
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const textOn = hex => { const [r, g, b] = rgb(hex); return r * .299 + g * .587 + b * .114 > 150 ? "#111111" : "#ffffff"; };
+
+function youtubeId(v) {
+  let s = String(v ?? "").trim();
+  if (!s) return "";
+  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
   try {
-    const u = new URL(text);
+    const u = new URL(s);
     const host = u.hostname.replace(/^(www\.|m\.)/, "");
     let id = "";
-    if (host === "youtu.be") {
-      id = u.pathname.split("/")[1];
-    } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (host === "youtu.be") id = u.pathname.split("/")[1];
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
       const m = u.pathname.match(/^\/(shorts|embed|live)\/([^/]+)/);
       id = m ? m[2] : u.searchParams.get("v");
     }
     return /^[\w-]{11}$/.test(id || "") ? id : "";
-  } catch (e) {
-    return "";
-  }
+  } catch (e) { return ""; }
 }
 
-// アクセント色の上に乗せる文字色（白か黒）
-function textOn(hex) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#111111" : "#ffffff";
-}
+const img = (url, alt, attr = "") => safeUrl(url) ? `<img src="${esc(safeUrl(url))}" alt="${esc(alt)}"${attr}>` : "";
+const anchor = (url, label, cls) => safeUrl(url)
+  ? `<a class="${cls}" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(label || url)}</a>` : "";
 
-function blockHtml(b, isPreview) {
-  const hint = msg => isPreview ? `<p class="hint">${msg}</p>` : "";
-  const url = safeUrl(b.url);
-
+function inner(b, preview) {
+  const d = b.data;
+  const hint = m => preview ? `<p class="hint">${esc(m)}</p>` : "";
   switch (b.type) {
     case "heading": {
-      const tag = ["h1", "h2", "h3"].includes(b.size) ? b.size : "h2";
-      return `<${tag}>${esc(b.text)}</${tag}>`;
+      const tag = ["h1","h2","h3"].includes(d.level) ? d.level : "h2";
+      return `<${tag}>${esc(d.text)}</${tag}>`;
     }
-    case "text":
-      return `<p class="text">${esc(b.text)}</p>`;
-    case "image":
-      return url ? `<img src="${esc(url)}" alt="${esc(b.alt)}">` : hint("（画像のURLを入力してください）");
-    case "button":
-    case "link": {
-      const cls = b.type === "button" ? "btn" : "link";
-      if (!url) return hint(`（「${esc(b.label)}」のリンク先URLを入力してください）`);
-      return `<p class="center"><a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${esc(b.label || url)}</a></p>`;
-    }
+    case "text": return `<p class="pre">${esc(d.text)}</p>`;
+    case "image": return img(d.url, d.alt, ` style="width:${Number(d.w) || 100}%"`) || hint("（画像のURLを入力してください）");
+    case "button": return anchor(d.url, d.label, "btn") || hint(`（「${d.label}」のリンク先を入力してください）`);
+    case "link": return anchor(d.url, d.label, "link") || hint(`（「${d.label}」のリンク先を入力してください）`);
     case "video": {
-      const id = youtubeId(b.url);
+      const id = youtubeId(d.url);
       if (!id) return hint("（YouTubeの動画URLを入力してください）");
-      if (isPreview) {
-        return `<a class="video" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="動画のサムネイル"></a>`;
-      }
-      return `<div class="video"><iframe src="https://www.youtube.com/embed/${id}" title="YouTube動画" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`;
+      return preview
+        ? `<a class="video" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="動画のサムネイル"></a>`
+        : `<div class="video"><iframe src="https://www.youtube.com/embed/${id}" title="YouTube動画" allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`;
     }
-    case "divider":
-      return "<hr>";
-    default:
-      return "";
+    case "divider": {
+      const line = ["solid","dashed","dotted","double"].includes(d.line) ? d.line : "solid";
+      return `<hr style="border-top-style:${line}">`;
+    }
+    case "card": return img(d.img, d.title) + `<h3>${esc(d.title)}</h3><p class="pre">${esc(d.text)}</p>` +
+      (d.label ? anchor(d.url, d.label, "btn") : "");
+    case "columns": return `<div class="cols">${[1, 2].map(n =>
+      `<div>${img(d["i" + n], d["t" + n])}<h3>${esc(d["t" + n])}</h3><p class="pre">${esc(d["x" + n])}</p></div>`).join("")}</div>`;
+    case "list": {
+      const tag = d.kind === "ol" ? "ol" : "ul";
+      return `<${tag}>${d.items.split("\n").filter(s => s.trim()).map(s => `<li>${esc(s)}</li>`).join("")}</${tag}>`;
+    }
+    case "quote": return `<blockquote><p class="pre">${esc(d.text)}</p>${d.cite ? `<cite>— ${esc(d.cite)}</cite>` : ""}</blockquote>`;
+    case "spacer": return `<div${preview ? ' class="space"' : ""} style="height:${Number(d.h) || 0}px"></div>`;
+    case "media": return `<div class="media${d.side === "right" ? " rev" : ""}"><div>${img(d.url, d.alt) || hint("（画像URL）")}</div><div><h3>${esc(d.title)}</h3><p class="pre">${esc(d.text)}</p></div></div>`;
+    case "sns": {
+      const links = SNS.map(([k, n]) => anchor(d[k], n, "chip")).join("");
+      return links ? `<div class="sns">${links}</div>` : hint("（SNSのURLを入力してください）");
+    }
+    default: return "";
   }
 }
 
-function buildHtml(isPreview) {
-  const body = state.blocks.map(b => blockHtml(b, isPreview)).filter(Boolean).join("\n");
+function blockHtml(b, preview) {
+  const content = inner(b, preview);
+  if (!content) return "";
+  const s = b.style, css = [];
+  if (s.size) css.push(`font-size:${Number(s.size)}px`);
+  if (s.color) css.push(`color:${s.color}`, `--c:${s.color}`);
+  if (s.bg) css.push(`background:${s.bg}`);
+  if (s.pad !== "") css.push(`padding:${Number(s.pad)}px`);
+  else if (s.bg) css.push("padding:16px");
+  if (s.radius !== "") css.push(`border-radius:${Number(s.radius)}px`, `--r:${Number(s.radius)}px`);
+  const align = ["left","center","right"].includes(s.align) ? " al-" + s.align : "";
+  return `<div class="b b-${b.type}${align}"${css.length ? ` style="${esc(css.join(";"))}"` : ""}>${content}</div>`;
+}
+
+function background(p) {
+  if (p.bgType === "gradient") return `linear-gradient(${Number(p.angle)}deg,${p.bg},${p.bg2})`;
+  if (p.bgType === "image" && cssUrl(p.bgImage)) {
+    const veil = `rgba(${rgb(p.bg).join(",")},${Number(p.dim) / 100})`;
+    return `linear-gradient(${veil},${veil}),url("${cssUrl(p.bgImage)}") center/cover no-repeat`;
+  }
+  return p.bg;
+}
+
+function buildHtml(preview) {
+  const p = state.page;
+  const font = (FONTS[p.font] || FONTS.gothic)[1];
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -204,34 +290,54 @@ function buildHtml(isPreview) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(state.title)}</title>
 <style>
-body{margin:0;background:${state.bg};color:${state.fg};font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;line-height:1.8;overflow-wrap:anywhere}
-main{max-width:720px;margin:0 auto;padding:32px 20px}
-h1,h2,h3{line-height:1.4}
-h1{text-align:center;color:${state.accent}}
-h2{border-left:6px solid ${state.accent};padding-left:12px}
-h3{color:${state.accent}}
-.text{white-space:pre-wrap}
-img{display:block;max-width:100%;height:auto;margin:20px auto;border-radius:10px}
-.center{text-align:center}
-.btn{display:inline-block;background:${state.accent};color:${textOn(state.accent)};padding:12px 32px;border-radius:999px;font-weight:700;text-decoration:none}
-.btn:hover{opacity:.85}
-.link{color:${state.accent}}
-.video{display:block;position:relative;aspect-ratio:16/9;margin:20px 0}
+:root{--accent:${p.accent}}
+*{box-sizing:border-box}
+html{background:${p.bg}}
+body{margin:0;color:${p.fg};font-family:${font};line-height:1.8;overflow-wrap:anywhere}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:${background(p)}}
+main{max-width:${Number(p.width)}px;margin:0 auto;padding:32px 18px}
+.b{margin:16px 0}
+.al-left{text-align:left}.al-center{text-align:center}.al-right{text-align:right}
+h1,h2,h3{line-height:1.4;margin:.4em 0}
+h1{font-size:2em;color:var(--c,var(--accent))}
+h2{font-size:1.5em;border-left:6px solid var(--accent);padding-left:12px}
+h3{font-size:1.17em;color:var(--c,var(--accent))}
+.al-center h2,.al-right h2{border-left:0;padding-left:0;border-bottom:4px solid var(--accent)}
+p{margin:.5em 0}
+.pre{white-space:pre-wrap}
+img{display:block;max-width:100%;height:auto;margin:8px auto;border-radius:var(--r,10px)}
+.al-left img{margin-left:0}.al-right img{margin-right:0}
+.btn{display:inline-block;background:var(--accent);color:${textOn(p.accent)};padding:10px 30px;border-radius:var(--r,999px);font-weight:700;text-decoration:none}
+.btn:hover,.chip:hover{opacity:.8}
+.link{color:var(--c,var(--accent))}
+.video{display:block;position:relative;aspect-ratio:16/9}
 .video iframe,.video img{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;object-fit:cover}
-hr{border:0;border-top:2px solid ${state.accent};opacity:.5;margin:32px 0}
-.hint{border:2px dashed;opacity:.5;padding:12px;text-align:center}
+hr{border:0;border-top:3px solid var(--accent);opacity:.6;margin:24px 0}
+.b-card{border:2px solid var(--accent);border-radius:14px;padding:18px;background:rgba(127,127,127,.12)}
+.cols,.media{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.cols>div,.media>div{min-width:0}
+.media{align-items:center}
+.media.rev>div:first-child{order:2}
+.al-center ul,.al-center ol,.al-right ul,.al-right ol{list-style-position:inside;padding-left:0}
+blockquote{margin:0;padding:8px 18px;border-left:5px solid var(--accent);background:rgba(127,127,127,.12)}
+.sns{display:flex;flex-wrap:wrap;gap:10px}
+.al-center .sns{justify-content:center}.al-right .sns{justify-content:flex-end}
+.chip{border:2px solid var(--accent);color:inherit;border-radius:var(--r,999px);padding:4px 18px;text-decoration:none;font-weight:700}
+.hint,.space{border:2px dashed rgba(127,127,127,.5)}
+.hint{padding:10px;opacity:.7;text-align:center}
+@media(max-width:560px){.cols,.media{grid-template-columns:1fr}.media.rev>div:first-child{order:0}}
 </style>
 </head>
 <body>
 <main>
-${body}
+${state.blocks.map(b => blockHtml(b, preview)).filter(Boolean).join("\n")}
 </main>
 </body>
 </html>
 `;
 }
 
-// ---------- プレビューと保存 ----------
+// ---------- プレビュー・保存・履歴 ----------
 function renderPreview() {
   const frame = $("preview");
   const y = frame.contentWindow ? frame.contentWindow.scrollY : 0;
@@ -239,112 +345,207 @@ function renderPreview() {
   frame.srcdoc = buildHtml(true);
 }
 
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch (e) { showStatus("自動保存できません。こまめにダウンロードしてください。"); }
+}
+
+function updateHistoryButtons() {
+  $("undo").disabled = !past.length && JSON.stringify(state) === current;
+  $("redo").disabled = !future.length;
+}
+
+function commit() {
+  clearTimeout(historyTimer);
+  const next = JSON.stringify(state);
+  if (next !== current) {
+    past.push(current);
+    if (past.length > 100) past.shift();
+    current = next;
+    future = [];
+  }
+  updateHistoryButtons();
+}
+
+function refresh() {
+  save();
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(renderPreview, 250);
+  updateHistoryButtons();
+}
+
+// 文字入力など：少し待ってから履歴に記録
 function changed() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-  clearTimeout(timer);
-  timer = setTimeout(renderPreview, 250);
+  future = [];
+  clearTimeout(historyTimer);
+  historyTimer = setTimeout(commit, 600);
+  refresh();
 }
 
-// ---------- 編集欄 ----------
-function makeButton(label, onClick, title) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = label;
-  if (title) button.title = title;
-  button.onclick = onClick;
-  return button;
+// 追加・削除などの操作：すぐ履歴に記録
+function act(fn) {
+  commit();
+  fn();
+  commit();
+  renderAll();
 }
 
-function move(i, step) {
-  const [block] = state.blocks.splice(i, 1);
-  state.blocks.splice(i + step, 0, block);
-  renderEditor();
-  changed();
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(current);
+  current = from.pop();
+  state = JSON.parse(current);
+  renderAll();
+}
+const undo = () => { commit(); travel(past, future); };
+const redo = () => { commit(); travel(future, past); };
+
+// ---------- 入力欄 ----------
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+const button = (text, onclick, title = "") => el("button", { type:"button", textContent:text, onclick, title });
+
+function field(obj, [key, labelText, kind, opts], after) {
+  const label = el("label", {}, labelText);
+  const set = v => { obj[key] = v; changed(); if (after) after(); };
+
+  if (kind === "optcolor") {
+    const check = el("input", { type:"checkbox", checked:!!obj[key] });
+    const color = el("input", { type:"color", value:obj[key] || "#3366cc", disabled:!obj[key] });
+    check.onchange = () => { color.disabled = !check.checked; set(check.checked ? color.value : ""); };
+    color.oninput = () => set(color.value);
+    label.prepend(check);
+    label.append(color);
+    return label;
+  }
+
+  let input;
+  if (kind === "textarea") input = el("textarea");
+  else if (kind === "select") {
+    input = el("select");
+    opts.forEach(([v, t]) => input.add(new Option(t, v)));
+  } else if (kind === "range") {
+    input = el("input", { type:"range", min:opts[0], max:opts[1], step:opts[2] });
+  } else {
+    input = el("input", { type:kind === "color" ? "color" : "text" });
+    if (/URL/.test(labelText)) input.placeholder = "https://";
+  }
+  input.value = obj[key] ?? "";
+  input.oninput = () => set(kind === "range" ? Number(input.value) : input.value);
+  label.append(input);
+  return label;
 }
 
-function renderEditor() {
-  const list = $("blocks");
-  const scroller = list.parentElement;
-  const top = scroller.scrollTop;
-  list.textContent = "";
+function renderPageFields() {
+  const p = state.page;
+  const fields = [
+    ["font","フォント","select",Object.entries(FONTS).map(([k, v]) => [k, v[0]])],
+    ["width","コンテンツ幅","range",[360,1200,20]],
+    ["fg","文字色","color"],
+    ["accent","アクセント色","color"],
+    ["bgType","背景の種類","select",[["color","単色"],["gradient","グラデーション"],["image","画像"]]],
+    ["bg","背景色","color"]
+  ];
+  if (p.bgType === "gradient") fields.push(["bg2","背景色2","color"], ["angle","グラデーションの角度","range",[0,360,15]]);
+  if (p.bgType === "image") fields.push(["bgImage","背景画像のURL"], ["dim","画像にかぶせる背景色の濃さ","range",[0,90,5]]);
+  $("pageFields").replaceChildren(
+    field(state, ["title","ページのタイトル（タブに表示）"]),
+    ...fields.map(f => field(p, f, f[0] === "bgType" ? renderPageFields : null))
+  );
+}
 
-  state.blocks.forEach((block, i) => {
-    const def = TYPES[block.type];
-    const card = document.createElement("div");
-    card.className = "card";
+function clearMarks() {
+  document.querySelectorAll(".card").forEach(c => c.classList.remove("before", "after"));
+}
 
-    const head = document.createElement("div");
-    head.className = "card-head";
-    const name = document.createElement("strong");
-    name.textContent = `${i + 1}. ${def.name}`;
-    const up = makeButton("↑", () => move(i, -1), "上へ移動");
-    const down = makeButton("↓", () => move(i, 1), "下へ移動");
-    up.disabled = i === 0;
-    down.disabled = i === state.blocks.length - 1;
-    const remove = makeButton("削除", () => {
-      if (!confirm(`「${def.name}」ブロックを削除しますか？`)) return;
-      state.blocks.splice(i, 1);
-      renderEditor();
-      changed();
-    });
-    head.append(name, up, down, remove);
-    card.append(head);
+function blockCard(block, i) {
+  const def = TYPES[block.type];
+  const card = el("div", { className:"card" });
+  const handle = el("span", { className:"handle", textContent:"⠿", title:"ドラッグで並べ替え" });
+  handle.onpointerdown = () => card.draggable = true;
+  handle.onpointerup = () => card.draggable = false;
 
-    def.fields.forEach(([key, labelText, kind]) => {
-      const label = document.createElement("label");
-      label.textContent = labelText;
-      let input;
-      if (kind === "textarea") {
-        input = document.createElement("textarea");
-      } else if (kind === "select") {
-        input = document.createElement("select");
-        [["h1", "大"], ["h2", "中"], ["h3", "小"]].forEach(([v, t]) => input.add(new Option(t, v)));
-      } else {
-        input = document.createElement("input");
-        input.type = "text";
-        if (key === "url") input.placeholder = "https://";
-      }
-      input.value = block[key] ?? "";
-      input.oninput = () => { block[key] = input.value; changed(); };
-      label.append(input);
-      card.append(label);
-    });
+  const up = button("↑", () => act(() => state.blocks.splice(i - 1, 0, ...state.blocks.splice(i, 1))), "上へ");
+  const down = button("↓", () => act(() => state.blocks.splice(i + 1, 0, ...state.blocks.splice(i, 1))), "下へ");
+  up.disabled = i === 0;
+  down.disabled = i === state.blocks.length - 1;
+  const copy = button("複製", () => act(() =>
+    state.blocks.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(block)), id:uid() })));
+  const remove = button("削除", () => act(() => state.blocks.splice(i, 1)), "「戻す」で復元できます");
+  card.append(el("div", { className:"card-head" }, handle,
+    el("strong", { textContent:`${i + 1}. ${def.name}` }), up, down, copy, remove));
 
-    list.append(card);
-  });
+  def.fields.forEach(f => card.append(field(block.data, f)));
 
+  const details = el("details", { open:openStyles.has(block.id) },
+    el("summary", { textContent:"スタイル設定" }),
+    el("div", { className:"grid" }, ...STYLE_FIELDS.map(f => field(block.style, f))));
+  details.ontoggle = () => details.open ? openStyles.add(block.id) : openStyles.delete(block.id);
+  card.append(details);
+
+  const isAfter = e => { const r = card.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+  card.ondragstart = e => {
+    dragFrom = i;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", block.id);
+    card.classList.add("dragging");
+  };
+  card.ondragend = () => { dragFrom = null; card.draggable = false; card.classList.remove("dragging"); clearMarks(); };
+  card.ondragover = e => {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    clearMarks();
+    card.classList.add(isAfter(e) ? "after" : "before");
+  };
+  card.ondrop = e => {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    const from = dragFrom;
+    let to = i + (isAfter(e) ? 1 : 0);
+    if (from < to) to--;
+    dragFrom = null;
+    clearMarks();
+    if (from !== to) act(() => state.blocks.splice(to, 0, ...state.blocks.splice(from, 1)));
+  };
+
+  return card;
+}
+
+function renderAll() {
+  const scroller = document.querySelector(".editor");
+  const top = scroller.scrollTop, winTop = window.scrollY;
+  renderPageFields();
+  $("blocks").replaceChildren(...state.blocks.map(blockCard));
   scroller.scrollTop = top;
+  window.scrollTo(0, winTop);
+  refresh();
 }
 
-function renderSettings() {
-  $("pageTitle").value = state.title;
-  ["bg", "fg", "accent"].forEach(key => $(key).value = state[key]);
-}
+// ---------- 起動 ----------
+Object.entries(TEMPLATES).forEach(([, [name, values]]) =>
+  $("templates").append(button(name, () => act(() => Object.assign(state.page, values)))));
 
-Object.entries(TYPES).forEach(([type, def]) => {
-  $("addButtons").append(makeButton("＋" + def.name, () => {
-    state.blocks.push({ type, ...def.init });
-    renderEditor();
-    changed();
-    $("blocks").lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
-  }));
+Object.entries(TYPES).forEach(([type, def]) =>
+  $("addButtons").append(button("＋" + def.name, () => {
+    act(() => state.blocks.push(newBlock(type)));
+    $("blocks").lastElementChild.scrollIntoView({ behavior:"smooth", block:"center" });
+  })));
+
+$("undo").onclick = undo;
+$("redo").onclick = redo;
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.isComposing) return;
+  const key = e.key.toLowerCase();
+  if (key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (key === "y" || (key === "z" && e.shiftKey)) { e.preventDefault(); redo(); }
 });
-
-$("pageTitle").oninput = e => { state.title = e.target.value; changed(); };
-["bg", "fg", "accent"].forEach(key => {
-  $(key).oninput = e => { state[key] = e.target.value; changed(); };
-});
-
-// ---------- 出力 ----------
-function showStatus(message) {
-  $("status").textContent = message;
-}
 
 $("download").onclick = () => {
-  const url = URL.createObjectURL(new Blob([buildHtml(false)], { type: "text/html;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "index.html";
+  const url = URL.createObjectURL(new Blob([buildHtml(false)], { type:"text/html;charset=utf-8" }));
+  const a = el("a", { href:url, download:"index.html" });
   document.body.append(a);
   a.click();
   a.remove();
@@ -355,32 +556,22 @@ $("download").onclick = () => {
 $("copy").onclick = async () => {
   const html = buildHtml(false);
   let ok = false;
-  try {
-    await navigator.clipboard.writeText(html);
-    ok = true;
-  } catch (e) {
-    const area = document.createElement("textarea");
-    area.value = html;
+  try { await navigator.clipboard.writeText(html); ok = true; }
+  catch (e) {
+    const area = el("textarea", { value:html });
     document.body.append(area);
     area.select();
     ok = document.execCommand("copy");
     area.remove();
   }
-  showStatus(ok ? "コピーしました。GitHubの index.html に貼り付けてください。"
-                : "コピーできませんでした。ダウンロードを使ってください。");
+  showStatus(ok ? "コピーしました。index.html に貼り付けてください。" : "コピーできません。ダウンロードを使ってください。");
 };
 
 $("reset").onclick = () => {
-  if (!confirm("今の内容を消して、サンプルに戻しますか？")) return;
-  state = sample();
-  renderSettings();
-  renderEditor();
-  changed();
+  if (confirm("サンプルに戻しますか？（「戻す」で元に戻せます）")) act(() => state = sample());
 };
 
-renderSettings();
-renderEditor();
-renderPreview();
+renderAll();
 </script>
 </body>
 </html>

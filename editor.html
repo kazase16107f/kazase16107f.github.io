@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ブロックでホームページ作成</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;background:#eef0f4;color:#222}
+.app{display:grid;grid-template-columns:minmax(320px,440px) 1fr;height:100vh;height:100dvh}
+.editor{overflow:auto;padding:16px}
+.preview{display:flex;flex-direction:column;border-left:1px solid #ccd;min-height:0}
+.preview p{margin:0;padding:8px 12px;font-size:13px;background:#dde1e9}
+iframe{flex:1;width:100%;border:0;background:#fff}
+h1{font-size:18px;margin:0 0 12px}
+.panel,.card{background:#fff;border:1px solid #d5d9e2;border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card-head{display:flex;gap:4px;align-items:center;margin-bottom:8px}
+.card-head strong{flex:1;font-size:14px}
+button{cursor:pointer;border:1px solid #bbc2d0;background:#f7f8fa;color:#222;border-radius:6px;padding:7px 11px;font:inherit;font-size:13px}
+button:hover{background:#e9ecf2}
+button:disabled{opacity:.35;cursor:default}
+button.primary{background:#2457d6;border-color:#2457d6;color:#fff;font-weight:700}
+label{display:block;font-size:12px;color:#556;margin-top:6px}
+input[type=text],textarea,select{display:block;width:100%;margin-top:2px;padding:8px;border:1px solid #bbc2d0;border-radius:6px;font:inherit;font-size:14px;background:#fff;color:#222}
+textarea{min-height:90px;resize:vertical}
+input[type=color]{width:44px;height:30px;padding:0;border:1px solid #bbc2d0;vertical-align:middle}
+.row label{margin:0}
+#status{font-size:12px;color:#176b35;min-height:1.4em;margin:6px 0 0}
+@media(max-width:800px){
+  .app{display:block;height:auto}
+  .preview{height:80vh;border-left:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="editor">
+    <h1>🧱 ブロックでホームページ作成</h1>
+
+    <div class="panel">
+      <div class="row">
+        <button class="primary" id="download">HTMLをダウンロード</button>
+        <button id="copy">GitHubに貼る用にコピー</button>
+        <button id="reset">サンプルに戻す</button>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+
+    <div class="panel">
+      <label>ページのタイトル（ブラウザのタブに表示）
+        <input type="text" id="pageTitle">
+      </label>
+      <div class="row" style="margin-top:10px">
+        <label>背景色 <input type="color" id="bg"></label>
+        <label>文字色 <input type="color" id="fg"></label>
+        <label>アクセント色 <input type="color" id="accent"></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong style="font-size:14px">ブロックを追加（一番下に入ります）</strong>
+      <div class="row" id="addButtons" style="margin-top:8px"></div>
+    </div>
+
+    <div id="blocks"></div>
+  </div>
+
+  <div class="preview">
+    <p>プレビュー（動画はサムネイル表示。公開ページでは再生できる埋め込みになります）</p>
+    <iframe id="preview" title="プレビュー"></iframe>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const STORAGE_KEY = "blockPageEditor.v1";
+
+// ブロックの種類: 名前、入力欄、追加時の初期値
+const TYPES = {
+  heading: { name: "見出し", fields: [["text", "見出しの文字"], ["size", "大きさ", "select"]], init: { text: "新しい見出し", size: "h2" } },
+  text:    { name: "文章", fields: [["text", "本文（改行もそのまま反映）", "textarea"]], init: { text: "ここに文章を入力します。" } },
+  image:   { name: "画像", fields: [["url", "画像のURL"], ["alt", "画像の説明"]], init: { url: "", alt: "" } },
+  button:  { name: "ボタン", fields: [["label", "ボタンの文字"], ["url", "リンク先URL"]], init: { label: "ボタン", url: "" } },
+  link:    { name: "リンク", fields: [["label", "リンクの文字"], ["url", "リンク先URL"]], init: { label: "リンク", url: "" } },
+  video:   { name: "動画", fields: [["url", "YouTubeの動画URL"]], init: { url: "" } },
+  divider: { name: "区切り線", fields: [], init: {} }
+};
+
+function sample() {
+  const blocks = [
+    ["heading", { text: "かざせのホームページ", size: "h1" }],
+    ["text", { text: "ゆっくり実況者「かざせ」の紹介ページです。\nゲーム実況動画をのんびり投稿しています。" }],
+    ["divider", {}],
+    ["heading", { text: "プロフィール", size: "h2" }],
+    ["text", { text: "名前：かざせ\n活動内容：ゆっくり実況\n好きなゲーム：（ここに入力）\n投稿ペース：（ここに入力）" }],
+    ["heading", { text: "おすすめ動画", size: "h2" }],
+    ["video", { url: "" }],
+    ["divider", {}],
+    ["button", { label: "チャンネルを見る", url: "" }],
+    ["link", { label: "X（旧Twitter）はこちら", url: "" }]
+  ];
+  return {
+    title: "かざせ｜ゆっくり実況者",
+    bg: "#101426",
+    fg: "#f2f4ff",
+    accent: "#ffb627",
+    blocks: blocks.map(([type, data]) => ({ type, ...data }))
+  };
+}
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && Array.isArray(saved.blocks) && saved.blocks.every(b => TYPES[b.type])) return saved;
+  } catch (e) {}
+  return sample();
+}
+
+let state = load();
+let timer;
+const $ = id => document.getElementById(id);
+
+// ---------- HTML生成 ----------
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// http / https / mailto / 相対パスだけを許可
+function safeUrl(value) {
+  const url = String(value ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^(https?|mailto):/i.test(url)) return "";
+  return url;
+}
+
+function youtubeId(value) {
+  let text = String(value ?? "").trim();
+  if (!text) return "";
+  if (!/^https?:\/\//i.test(text)) text = "https://" + text;
+  try {
+    const u = new URL(text);
+    const host = u.hostname.replace(/^(www\.|m\.)/, "");
+    let id = "";
+    if (host === "youtu.be") {
+      id = u.pathname.split("/")[1];
+    } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      const m = u.pathname.match(/^\/(shorts|embed|live)\/([^/]+)/);
+      id = m ? m[2] : u.searchParams.get("v");
+    }
+    return /^[\w-]{11}$/.test(id || "") ? id : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+// アクセント色の上に乗せる文字色（白か黒）
+function textOn(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#111111" : "#ffffff";
+}
+
+function blockHtml(b, isPreview) {
+  const hint = msg => isPreview ? `<p class="hint">${msg}</p>` : "";
+  const url = safeUrl(b.url);
+
+  switch (b.type) {
+    case "heading": {
+      const tag = ["h1", "h2", "h3"].includes(b.size) ? b.size : "h2";
+      return `<${tag}>${esc(b.text)}</${tag}>`;
+    }
+    case "text":
+      return `<p class="text">${esc(b.text)}</p>`;
+    case "image":
+      return url ? `<img src="${esc(url)}" alt="${esc(b.alt)}">` : hint("（画像のURLを入力してください）");
+    case "button":
+    case "link": {
+      const cls = b.type === "button" ? "btn" : "link";
+      if (!url) return hint(`（「${esc(b.label)}」のリンク先URLを入力してください）`);
+      return `<p class="center"><a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${esc(b.label || url)}</a></p>`;
+    }
+    case "video": {
+      const id = youtubeId(b.url);
+      if (!id) return hint("（YouTubeの動画URLを入力してください）");
+      if (isPreview) {
+        return `<a class="video" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="動画のサムネイル"></a>`;
+      }
+      return `<div class="video"><iframe src="https://www.youtube.com/embed/${id}" title="YouTube動画" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`;
+    }
+    case "divider":
+      return "<hr>";
+    default:
+      return "";
+  }
+}
+
+function buildHtml(isPreview) {
+  const body = state.blocks.map(b => blockHtml(b, isPreview)).filter(Boolean).join("\n");
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(state.title)}</title>
+<style>
+body{margin:0;background:${state.bg};color:${state.fg};font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;line-height:1.8;overflow-wrap:anywhere}
+main{max-width:720px;margin:0 auto;padding:32px 20px}
+h1,h2,h3{line-height:1.4}
+h1{text-align:center;color:${state.accent}}
+h2{border-left:6px solid ${state.accent};padding-left:12px}
+h3{color:${state.accent}}
+.text{white-space:pre-wrap}
+img{display:block;max-width:100%;height:auto;margin:20px auto;border-radius:10px}
+.center{text-align:center}
+.btn{display:inline-block;background:${state.accent};color:${textOn(state.accent)};padding:12px 32px;border-radius:999px;font-weight:700;text-decoration:none}
+.btn:hover{opacity:.85}
+.link{color:${state.accent}}
+.video{display:block;position:relative;aspect-ratio:16/9;margin:20px 0}
+.video iframe,.video img{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;object-fit:cover}
+hr{border:0;border-top:2px solid ${state.accent};opacity:.5;margin:32px 0}
+.hint{border:2px dashed;opacity:.5;padding:12px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+}
+
+// ---------- プレビューと保存 ----------
+function renderPreview() {
+  const frame = $("preview");
+  const y = frame.contentWindow ? frame.contentWindow.scrollY : 0;
+  frame.onload = () => frame.contentWindow.scrollTo(0, y);
+  frame.srcdoc = buildHtml(true);
+}
+
+function changed() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  clearTimeout(timer);
+  timer = setTimeout(renderPreview, 250);
+}
+
+// ---------- 編集欄 ----------
+function makeButton(label, onClick, title) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  if (title) button.title = title;
+  button.onclick = onClick;
+  return button;
+}
+
+function move(i, step) {
+  const [block] = state.blocks.splice(i, 1);
+  state.blocks.splice(i + step, 0, block);
+  renderEditor();
+  changed();
+}
+
+function renderEditor() {
+  const list = $("blocks");
+  const scroller = list.parentElement;
+  const top = scroller.scrollTop;
+  list.textContent = "";
+
+  state.blocks.forEach((block, i) => {
+    const def = TYPES[block.type];
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const name = document.createElement("strong");
+    name.textContent = `${i + 1}. ${def.name}`;
+    const up = makeButton("↑", () => move(i, -1), "上へ移動");
+    const down = makeButton("↓", () => move(i, 1), "下へ移動");
+    up.disabled = i === 0;
+    down.disabled = i === state.blocks.length - 1;
+    const remove = makeButton("削除", () => {
+      if (!confirm(`「${def.name}」ブロックを削除しますか？`)) return;
+      state.blocks.splice(i, 1);
+      renderEditor();
+      changed();
+    });
+    head.append(name, up, down, remove);
+    card.append(head);
+
+    def.fields.forEach(([key, labelText, kind]) => {
+      const label = document.createElement("label");
+      label.textContent = labelText;
+      let input;
+      if (kind === "textarea") {
+        input = document.createElement("textarea");
+      } else if (kind === "select") {
+        input = document.createElement("select");
+        [["h1", "大"], ["h2", "中"], ["h3", "小"]].forEach(([v, t]) => input.add(new Option(t, v)));
+      } else {
+        input = document.createElement("input");
+        input.type = "text";
+        if (key === "url") input.placeholder = "https://";
+      }
+      input.value = block[key] ?? "";
+      input.oninput = () => { block[key] = input.value; changed(); };
+      label.append(input);
+      card.append(label);
+    });
+
+    list.append(card);
+  });
+
+  scroller.scrollTop = top;
+}
+
+function renderSettings() {
+  $("pageTitle").value = state.title;
+  ["bg", "fg", "accent"].forEach(key => $(key).value = state[key]);
+}
+
+Object.entries(TYPES).forEach(([type, def]) => {
+  $("addButtons").append(makeButton("＋" + def.name, () => {
+    state.blocks.push({ type, ...def.init });
+    renderEditor();
+    changed();
+    $("blocks").lastElementChild.scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+});
+
+$("pageTitle").oninput = e => { state.title = e.target.value; changed(); };
+["bg", "fg", "accent"].forEach(key => {
+  $(key).oninput = e => { state[key] = e.target.value; changed(); };
+});
+
+// ---------- 出力 ----------
+function showStatus(message) {
+  $("status").textContent = message;
+}
+
+$("download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([buildHtml(false)], { type: "text/html;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "index.html";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showStatus("index.html をダウンロードしました。");
+};
+
+$("copy").onclick = async () => {
+  const html = buildHtml(false);
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(html);
+    ok = true;
+  } catch (e) {
+    const area = document.createElement("textarea");
+    area.value = html;
+    document.body.append(area);
+    area.select();
+    ok = document.execCommand("copy");
+    area.remove();
+  }
+  showStatus(ok ? "コピーしました。GitHubの index.html に貼り付けてください。"
+                : "コピーできませんでした。ダウンロードを使ってください。");
+};
+
+$("reset").onclick = () => {
+  if (!confirm("今の内容を消して、サンプルに戻しますか？")) return;
+  state = sample();
+  renderSettings();
+  renderEditor();
+  changed();
+};
+
+renderSettings();
+renderEditor();
+renderPreview();
+</script>
+</body>
+</html>
